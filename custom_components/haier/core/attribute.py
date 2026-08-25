@@ -86,6 +86,10 @@ class V1SpecAttributeParser(HaierAttributeParser, ABC):
                 yield self._parse_as_climate(attributes, feature_fields)
                 break
 
+        # 电热水器
+        if 'currentTemperature' in all_attribute_keys and 'targetTemperature' in all_attribute_keys and 'onOffStatus' in all_attribute_keys:
+            yield self._parse_as_electric_water_heater(attributes)
+
         # 燃气热水器
         if 'outWaterTemp' in all_attribute_keys and 'targetTemp' in all_attribute_keys and 'totalUseGasL' in all_attribute_keys:
             yield self._parse_as_gas_water_heater(attributes)
@@ -226,6 +230,27 @@ class V1SpecAttributeParser(HaierAttributeParser, ABC):
         }
 
         return HaierAttribute('gas_water_heater', 'GasWaterHeater', Platform.WATER_HEATER, options, ext)
+
+    @staticmethod
+    def _parse_as_electric_water_heater(attributes: List[dict]):
+        for attr in attributes:
+            if attr['name'] == 'targetTemperature':
+                target_temperature_attr = attr
+                break
+        else:
+            raise RuntimeError('targetTemperature attr not found')
+
+        options = {
+            'min_temp': float(target_temperature_attr['valueRange']['dataStep']['minValue']),
+            'max_temp': float(target_temperature_attr['valueRange']['dataStep']['maxValue']),
+            'target_temperature_step': float(target_temperature_attr['valueRange']['dataStep']['step'])
+        }
+
+        ext = {
+            'customize': True,
+        }
+
+        return HaierAttribute('electric_water_heater', 'ElectricWaterHeater', Platform.WATER_HEATER, options, ext)
 
     @staticmethod
     def _parse_as_cover(attributes: List[dict]):

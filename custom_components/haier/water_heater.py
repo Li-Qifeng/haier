@@ -39,6 +39,13 @@ class HaierWaterHeater(HaierAbstractEntity, WaterHeaterEntity):
         super().__init__(device, attribute)
         self._attr_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_supported_features = SUPPORT_FLAGS
+        # 电热水器温度范围由 attribute options 传入，不做限制
+        # 燃气热水器为兼容 HomeKit 限制到 50
+        if attribute.key == 'gas_water_heater':
+            self._attr_min_temp = 35
+            self._attr_max_temp = 50
+        self._temp_field = 'targetTemperature' if attribute.key == 'electric_water_heater' else 'targetTemp'
+        self._current_temp_field = 'currentTemperature' if attribute.key == 'electric_water_heater' else 'outWaterTemp'
 
     @property
     def operation_list(self):
@@ -46,17 +53,20 @@ class HaierWaterHeater(HaierAbstractEntity, WaterHeaterEntity):
         return [STATE_OFF, STATE_GAS]
 
     def set_temperature(self, **kwargs) -> None:
+        # 转为整数，因为海尔云端 dataType 为 Integer，浮点数会被拒绝
         self._send_command({
-            'targetTemp': kwargs['temperature']
+            self._temp_field: int(kwargs['temperature'])
         })
 
     def _update_value(self):
-        if 'outWaterTemp' in self._attributes_data:
-            self._attr_current_temperature = float(self._attributes_data['outWaterTemp'])
+        if self._current_temp_field in self._attributes_data:
+            self._attr_current_temperature = float(self._attributes_data[self._current_temp_field])
 
-        self._attr_target_temperature = float(self._attributes_data['targetTemp'])
+        if self._temp_field in self._attributes_data:
+            self._attr_target_temperature = float(self._attributes_data[self._temp_field])
 
-        if not try_read_as_bool(self._attributes_data['onOffStatus']):
+        on_off = self._attributes_data.get('onOffStatus')
+        if on_off is not None and not try_read_as_bool(on_off):
             # 关机状态
             self._attr_current_operation = STATE_OFF
             self._attr_is_away_mode_on = True
